@@ -1,0 +1,429 @@
+name: 友链申请审核
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  # 阶段一：Issue 提交时解析字段、校验可访问性，等待人工审核
+  review:
+    if: github.event_name == 'issues' && github.event.action == 'opened'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 解析并校验友链申请
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue
+            const labels = issue.labels.map(label => label.name)
+            const isFriendLink = labels.includes('friend-link') || issue.title.includes('友链申请')
+
+            if (!isFriendLink) {
+              core.info('非友链申请 Issue，跳过')
+              return
+            }
+
+            if (!labels.includes('friend-link')) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['friend-link'],
+              })
+            }
+
+            const body = (issue.body || '').replace(/\r\n/g, '\n')
+
+            function extract(label) {
+              const safeLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              const regex = new RegExp(`###\\s*${safeLabel}\\s*\\n+([\\s\\S]*?)(?=\\n+###|$)`)
+              const match = body.match(regex)
+              let value = match ? match[1].trim() : ''
+              if (value === '_No response_') value = ''
+              return value
+            }
+
+            const friendName = extract('站点名称')
+            const friendUrl = extract('站点地址')
+            const friendAvatar = extract('头像地址')
+            const friendDescription = extract('站点描述')
+
+            async function commentAndClose(message) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: message,
+              })
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'not_planned',
+              })
+            }
+
+            if (!friendName || !friendUrl || !friendDescription) {
+              await commentAndClose(
+                '## 友链申请未通过\n\n'
+                + '原因：信息不完整，站点名称、站点地址、站点描述均为必填项。\n\n'
+                + '请修改后重新提交。',
+              )
+              return
+            }
+
+            try {
+              const parsed = new URL(friendUrl)
+              if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+            }
+            catch {
+              await commentAndClose(
+                `## 友链申请未通过\n\n原因：站点地址 \`${friendUrl}\` 不是有效的 HTTP / HTTPS 地址。`,
+              )
+              return
+            }
+
+            const spamPatterns = [
+              /博彩/i, /赌博/i, /彩票/i, /色情/i, /成人/i, /约炮/i,
+              /翻墙/i, /破解/i, /盗版/i, /外挂/i, /刷单/i, /网赚/i,
+              /传销/i, /代孕/i, /枪支/i, /毒品/i, /localhost/i, /127\.0\.0\./,
+            ]
+            const text = [friendName, friendUrl, friendDescription].join(' ')
+
+            if (spamPatterns.some(pattern => pattern.test(text))) {
+              await commentAndClose('## 友链申请未通过\n\n原因：检测到违规内容，友链申请不予通过。')
+              return
+            }
+
+            async function checkSite(url, retries = 2) {
+              for (let attempt = 0; attempt < retries; attempt += 1) {
+                try {
+                  const response = await fetch(url, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: {
+                      'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.top)',
+                      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    },
+                    signal: AbortSignal.timeout(10000),
+                  })
+
+                  if (response.ok || [401, 403].includes(response.status)) return true
+                }
+                catch (error) {
+                  core.info(`访问失败（第 ${attempt + 1} 次）：${error.message}`)
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 2000))
+              }
+
+              return false
+            }
+
+            if (!(await checkSite(friendUrl))) {
+              await commentAndClose(
+                '## 友链申请未通过\n\n'
+                + `原因：无法访问站点 \`${friendUrl}\`（超时或被拒绝）。\n\n`
+                + '请确认站点可以正常访问后重新提交。',
+              )
+              return
+            }
+
+            const fs = require('fs')
+            const path = require('path')
+            const friendsDirectory = 'content/friends'
+
+            if (fs.existsSync(friendsDirectory)) {
+              for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
+                try {
+                  const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
+                  if (data.url === friendUrl) {
+                    await commentAndClose(`**${friendName}** 的友链已存在，无需重复添加。`)
+                    return
+                  }
+                }
+                catch {
+                  // 忽略损坏的 JSON 文件
+                }
+              }
+            }
+
+            const isOwner = issue.user.login === context.repo.owner
+
+            if (isOwner) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['approved'],
+              })
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '## 管理员通道\n\n检测到站长本人提交，已跳过人工审核，正在自动创建 PR。',
+              })
+              return
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['待审核'],
+            })
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body:
+                '## 友链申请待审核\n\n'
+                + '| 项目 | 内容 |\n'
+                + '|------|------|\n'
+                + `| 站点名称 | ${friendName} |\n`
+                + `| 站点地址 | ${friendUrl} |\n`
+                + `| 站点描述 | ${friendDescription} |\n`
+                + `| 头像地址 | ${friendAvatar || '（未提供）'} |\n\n`
+                + '---\n\n'
+                + '管理员审核方式：\n'
+                + '- 添加 `approved` 标签自动创建 PR\n'
+                + '- 或回复 `/accept`\n'
+                + '- 或回复 `/reject`\n',
+            })
+
+  # 阶段二：审核通过后生成 JSON 并创建 PR
+  approve:
+    if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 生成友链 JSON
+        id: generate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue
+            const labels = issue.labels.map(label => label.name)
+
+            if (!labels.includes('friend-link') && !issue.title.includes('友链申请')) {
+              core.info('非友链申请 Issue，跳过')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            const body = (issue.body || '').replace(/\r\n/g, '\n')
+
+            function extract(label) {
+              const safeLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              const regex = new RegExp(`###\\s*${safeLabel}\\s*\\n+([\\s\\S]*?)(?=\\n+###|$)`)
+              const match = body.match(regex)
+              let value = match ? match[1].trim() : ''
+              if (value === '_No response_') value = ''
+              return value
+            }
+
+            const friendName = extract('站点名称')
+            const friendUrl = extract('站点地址')
+            const friendAvatar = extract('头像地址')
+            const friendDescription = extract('站点描述')
+
+            if (!friendName || !friendUrl || !friendDescription) {
+              core.setFailed('友链信息不完整，已中止。')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            const fs = require('fs')
+            const path = require('path')
+            const friendsDirectory = 'content/friends'
+            fs.mkdirSync(friendsDirectory, { recursive: true })
+
+            for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
+              try {
+                const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
+                if (data.url === friendUrl) {
+                  await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issue.number,
+                    body: `**${friendName}** 的友链已存在，跳过创建 PR。`,
+                  })
+                  await github.rest.issues.update({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issue.number,
+                    state: 'closed',
+                    state_reason: 'completed',
+                  })
+                  core.exportVariable('SKIP_PR', 'true')
+                  return
+                }
+              }
+              catch {
+                // 忽略损坏的 JSON 文件
+              }
+            }
+
+            const slug = friendName
+              .replace(/[\\/:*?"<>|\s]+/g, '_')
+              .replace(/_+/g, '_')
+              .replace(/^_+|_+$/g, '')
+              .slice(0, 60) || `friend-${issue.number}`
+
+            let filePath = path.join(friendsDirectory, `${slug}.json`)
+            if (fs.existsSync(filePath)) {
+              filePath = path.join(friendsDirectory, `${slug}-${issue.number}.json`)
+            }
+
+            const friend = {
+              name: friendName,
+              url: friendUrl,
+              avatar: friendAvatar || null,
+              description: friendDescription,
+              addedAt: new Date().toISOString().slice(0, 10),
+            }
+
+            fs.writeFileSync(filePath, `${JSON.stringify(friend, null, 2)}\n`)
+
+            core.exportVariable('SKIP_PR', 'false')
+            core.exportVariable('FRIEND_NAME', friendName)
+            core.exportVariable('FRIEND_URL', friendUrl)
+            core.exportVariable('FRIEND_FILE', filePath)
+
+      - name: 创建 Pull Request
+        id: pr
+        if: env.SKIP_PR != 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: friend-link/issue-${{ github.event.issue.number }}
+          delete-branch: true
+          add-paths: content/friends
+          commit-message: "friend-link: 添加友链 ${{ env.FRIEND_NAME }}"
+          title: "friend-link: 添加友链 ${{ env.FRIEND_NAME }}"
+          body: |
+            自动生成友链数据文件 `${{ env.FRIEND_FILE }}`。
+
+            - 站点名称：${{ env.FRIEND_NAME }}
+            - 站点地址：${{ env.FRIEND_URL }}
+            - 申请 Issue：#${{ github.event.issue.number }}
+
+            Closes #${{ github.event.issue.number }}
+
+  # 阶段三：管理员回复 /accept
+  accept:
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 标记为通过
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue
+            const comment = context.payload.comment
+
+            if (comment.user.login === 'github-actions[bot]') return
+            if (issue.state === 'closed') return
+
+            const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
+            if (!isAdmin) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '只有仓库管理员才能审核友链申请。',
+              })
+              return
+            }
+
+            const labels = issue.labels.map(label => label.name)
+            if (labels.includes('approved')) return
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['approved'],
+            })
+
+  # 阶段四：管理员回复 /reject
+  reject:
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/reject')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拒绝申请
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue
+            const comment = context.payload.comment
+
+            if (comment.user.login === 'github-actions[bot]') return
+            if (issue.state === 'closed') return
+
+            const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
+            if (!isAdmin) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '只有仓库管理员才能审核友链申请。',
+              })
+              return
+            }
+
+            const labels = issue.labels.map(label => label.name)
+            if (!labels.includes('friend-link') && !issue.title.includes('友链申请')) return
+
+            try {
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                name: '待审核',
+              })
+            }
+            catch {
+              // 标签可能不存在
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['rejected'],
+            })
+
+            const reason = comment.body.replace(/\/reject\s*/, '').trim()
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body:
+                '## 友链申请未通过\n\n'
+                + (reason ? `原因：${reason}\n\n` : '')
+                + '感谢你的申请，欢迎之后再次提交。',
+            })
+
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'closed',
+              state_reason: 'not_planned',
+            })

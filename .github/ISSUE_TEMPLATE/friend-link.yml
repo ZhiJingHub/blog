@@ -1,0 +1,61 @@
+name: 友链申请
+description: 提交友链申请，审核通过后由 Actions 自动生成 JSON 并创建 PR
+title: '友链申请: [你的站点名称]'
+labels: ['friend-link']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 友链申请
+
+        请先在**你的站点**添加本站友链，再提交申请。
+
+        **本站信息：**
+        - 名称：ZhiJing’s Blog
+        - 地址：https://iwexe.top
+        - 描述：Go with the flow.
+        - 头像：https://iwexe.top/avatar.webp
+
+  - type: input
+    id: name
+    attributes:
+      label: 站点名称
+      placeholder: 例如：致靖的博客
+    validations:
+      required: true
+
+  - type: input
+    id: url
+    attributes:
+      label: 站点地址
+      placeholder: 例如：https://example.com
+      description: 必须是可访问的 HTTP / HTTPS 地址
+    validations:
+      required: true
+
+  - type: input
+    id: avatar
+    attributes:
+      label: 头像地址
+      placeholder: 例如：https://example.com/avatar.webp
+      description: 可选，留空时友链页展示站点名称首字母
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 站点描述
+      placeholder: 简单介绍一下你的站点
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: 确认事项
+      options:
+        - label: 我已在本站添加了 ZhiJing’s Blog 的友链
+          required: true
+        - label: 我的站点内容合法合规，不含违法、色情、赌博等有害信息
+          required: true

@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/* 黑白极简：主色直接使用正文高亮色，避免中性色 500 的灰调 */
+:root,
+.dark {
+  --ui-primary: var(--ui-text-highlighted);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
+}
+
+body {
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: color-mix(in oklch, var(--ui-primary) 25%, transparent);
+}
+
+/* Mermaid 渲染容器在明暗主题下自适应 */
+.mermaid-rendered svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 文章正文排版微调 */
+.article-prose {
+  font-size: 1.0625rem;
+}
+
+.article-prose :where(p, li) {
+  line-height: 1.8;
+}
+
+.article-prose :where(h2, h3, h4) {
+  text-wrap: balance;
+}
+
+.article-prose > :first-child {
+  margin-top: 0;
+}
+
+.article-prose :where(blockquote) {
+  padding-block: 0.25rem;
+  padding-inline: 1rem;
+  border-inline-start-width: 2px;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: color-mix(in oklab, var(--ui-bg-elevated) 60%, transparent);
+  font-style: normal;
+}
+
+.article-prose :where(blockquote) p {
+  margin-block: 0.5rem;
+}
+
+.article-prose :not(pre) > code {
+  border: 1px solid var(--ui-border);
+}
+
+.article-prose :where(tbody tr) {
+  transition: background-color 0.15s ease;
+}
+
+.article-prose :where(tbody tr:hover) {
+  background: color-mix(in oklab, var(--ui-bg-elevated) 70%, transparent);
+}
+
+.article-prose :where(hr) {
+  margin-block: 3rem;
+}
+
+/* 块级公式在窄屏可横向滚动，避免撑破文章宽度 */
+.article-prose .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.75rem;
+}
