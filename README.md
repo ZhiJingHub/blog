@@ -518,3 +518,4 @@ Vercel 会自动识别 pnpm 与 Nuxt，通常不需要设置 `NITRO_PRESET`。
 ## 说明
 
 - 本项目未附带开源许可证，如需开源请自行添加 LICENSE
+<!-- CI smoke test 2026-12-08 -->
