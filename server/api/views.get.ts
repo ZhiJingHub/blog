@@ -83,7 +83,7 @@ export default defineEventHandler(async (event) => {
       const url = new URL(endpoint)
       url.searchParams.set('startAt', String(startAt))
       url.searchParams.set('endAt', String(endAt))
-      url.searchParams.set('url', path)
+      url.searchParams.set('path', path)
 
       const response = await fetch(url, {
         headers: {
