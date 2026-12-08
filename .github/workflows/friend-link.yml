@@ -5,6 +5,8 @@ on:
     types: [opened, labeled]
   issue_comment:
     types: [created]
+  pull_request:
+    types: [closed]
 
 permissions:
   contents: write
@@ -94,6 +96,7 @@ jobs:
               return
             }
 
+            // 与 review/approve 另一处保持同步
             const spamPatterns = [
               /博彩/i, /赌博/i, /彩票/i, /色情/i, /成人/i, /约炮/i,
               /翻墙/i, /破解/i, /盗版/i, /外挂/i, /刷单/i, /网赚/i,
@@ -104,6 +107,19 @@ jobs:
             if (spamPatterns.some(pattern => pattern.test(text))) {
               await commentAndClose('## 友链申请未通过\n\n原因：检测到违规内容，友链申请不予通过。')
               return
+            }
+
+            if (friendAvatar) {
+              try {
+                const parsed = new URL(friendAvatar)
+                if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+              }
+              catch {
+                await commentAndClose(
+                  `## 友链申请未通过\n\n原因：头像地址 \`${friendAvatar}\` 不是有效的 HTTP / HTTPS 地址。`,
+                )
+                return
+              }
             }
 
             async function checkSite(url, retries = 2) {
@@ -144,11 +160,25 @@ jobs:
             const path = require('path')
             const friendsDirectory = 'content/friends'
 
+            // 归一化后比较，避免 http/https、www、末尾斜杠造成重复收录
+            function normalizeUrlKey(value) {
+              try {
+                const parsed = new URL(value)
+                const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+                  + (parsed.port ? `:${parsed.port}` : '')
+                const pathname = parsed.pathname.replace(/\/+$/, '')
+                return `${host}${pathname}${parsed.search}`
+              }
+              catch {
+                return value
+              }
+            }
+
             if (fs.existsSync(friendsDirectory)) {
               for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
                 try {
                   const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
-                  if (data.url === friendUrl) {
+                  if (normalizeUrlKey(data.url) === normalizeUrlKey(friendUrl)) {
                     await commentAndClose(`**${friendName}** 的友链已存在，无需重复添加。`)
                     return
                   }
@@ -210,7 +240,7 @@ jobs:
     if: |
       always() && (
         (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved') ||
-        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept') && needs.accept.result == 'success') ||
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept') && needs.accept.outputs.accepted == 'true') ||
         (github.event_name == 'issues' && github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner && needs.review.result == 'success')
       )
     runs-on: ubuntu-latest
@@ -238,8 +268,19 @@ jobs:
               return
             }
 
-            if (!labels.includes('approved') || labels.includes('rejected')) {
+            if (!labels.includes('approved')) {
               core.info('Issue 未处于 approved 状态，跳过创建 PR')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            if (labels.includes('rejected')) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '检测到 `rejected` 与 `approved` 标签并存，已跳过创建 PR；请先移除 `rejected` 标签，或回复 `/accept` 重新审核。',
+              })
               core.exportVariable('SKIP_PR', 'true')
               return
             }
@@ -272,15 +313,118 @@ jobs:
               return
             }
 
+            // 审核通过后复检：Issue 正文可能在审核评论发出后被编辑，不能只依赖 review 阶段的结论
+            async function commentRevalidationFailure(reason) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '## 审核通过后复检未通过\n\n'
+                  + `原因：${reason}，已暂停创建 PR。\n\n`
+                  + '请修改 Issue 正文后重新添加 `approved` 标签或回复 `/accept`。',
+              })
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: 'approved',
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+              core.exportVariable('SKIP_PR', 'true')
+            }
+
+            try {
+              const parsed = new URL(friendUrl)
+              if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+            }
+            catch {
+              await commentRevalidationFailure(`站点地址 \`${friendUrl}\` 不是有效的 HTTP / HTTPS 地址`)
+              return
+            }
+
+            // 与 review/approve 另一处保持同步
+            const spamPatterns = [
+              /博彩/i, /赌博/i, /彩票/i, /色情/i, /成人/i, /约炮/i,
+              /翻墙/i, /破解/i, /盗版/i, /外挂/i, /刷单/i, /网赚/i,
+              /传销/i, /代孕/i, /枪支/i, /毒品/i, /localhost/i, /127\.0\.0\./,
+            ]
+            const text = [friendName, friendUrl, friendDescription].join(' ')
+
+            if (spamPatterns.some(pattern => pattern.test(text))) {
+              await commentRevalidationFailure('检测到违规内容')
+              return
+            }
+
+            if (friendAvatar) {
+              try {
+                const parsed = new URL(friendAvatar)
+                if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+              }
+              catch {
+                await commentRevalidationFailure(`头像地址 \`${friendAvatar}\` 不是有效的 HTTP / HTTPS 地址`)
+                return
+              }
+            }
+
+            // 与 review 中的 checkSite 保持同步
+            async function checkSite(url, retries = 2) {
+              for (let attempt = 0; attempt < retries; attempt += 1) {
+                try {
+                  const response = await fetch(url, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: {
+                      'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.top)',
+                      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    },
+                    signal: AbortSignal.timeout(10000),
+                  })
+
+                  if (response.ok || [401, 403].includes(response.status)) return true
+                }
+                catch (error) {
+                  core.info(`访问失败（第 ${attempt + 1} 次）：${error.message}`)
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 2000))
+              }
+
+              return false
+            }
+
+            if (!(await checkSite(friendUrl))) {
+              await commentRevalidationFailure(`无法访问站点 \`${friendUrl}\`（超时或被拒绝）`)
+              return
+            }
+
             const fs = require('fs')
             const path = require('path')
             const friendsDirectory = 'content/friends'
+
+            // 归一化后比较，避免 http/https、www、末尾斜杠造成重复收录
+            function normalizeUrlKey(value) {
+              try {
+                const parsed = new URL(value)
+                const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+                  + (parsed.port ? `:${parsed.port}` : '')
+                const pathname = parsed.pathname.replace(/\/+$/, '')
+                return `${host}${pathname}${parsed.search}`
+              }
+              catch {
+                return value
+              }
+            }
+
             fs.mkdirSync(friendsDirectory, { recursive: true })
 
             for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
               try {
                 const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
-                if (data.url === friendUrl) {
+                if (normalizeUrlKey(data.url) === normalizeUrlKey(friendUrl)) {
                   await github.rest.issues.createComment({
                     owner: context.repo.owner,
                     repo: context.repo.repo,
@@ -301,6 +445,19 @@ jobs:
               catch {
                 // 忽略损坏的 JSON 文件
               }
+            }
+
+            // 校验通过、确认创建 PR 前清理「待审核」
+            try {
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                name: '待审核',
+              })
+            }
+            catch {
+              // 标签可能不存在
             }
 
             const slug = friendName
@@ -353,16 +510,27 @@ jobs:
   accept:
     if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept')
     runs-on: ubuntu-latest
+    outputs:
+      accepted: ${{ steps.mark.outputs.accepted }}
     steps:
       - name: 标记为通过
+        id: mark
         uses: actions/github-script@v7
         with:
           script: |
             const issue = context.payload.issue
             const comment = context.payload.comment
 
+            if (issue.pull_request) return
             if (comment.user.login === 'github-actions[bot]') return
+
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+            if (!labels.includes('friend-link') && !issue.title.includes('友链申请')) return
+
             if (issue.state === 'closed') return
+
+            const firstLine = (comment.body || '').split(/\r?\n/).map(line => line.trim()).find(Boolean) || ''
+            if (!firstLine.startsWith('/accept')) return
 
             const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
             if (!isAdmin) {
@@ -397,6 +565,8 @@ jobs:
               labels: ['approved'],
             })
 
+            core.setOutput('accepted', 'true')
+
   # 阶段四：管理员回复 /reject
   reject:
     if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/reject')
@@ -409,8 +579,12 @@ jobs:
             const issue = context.payload.issue
             const comment = context.payload.comment
 
+            if (issue.pull_request) return
             if (comment.user.login === 'github-actions[bot]') return
             if (issue.state === 'closed') return
+
+            const firstLine = (comment.body || '').split(/\r?\n/).map(line => line.trim()).find(Boolean) || ''
+            if (!firstLine.startsWith('/reject')) return
 
             const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
             if (!isAdmin) {
@@ -447,7 +621,7 @@ jobs:
               labels: ['rejected'],
             })
 
-            const reason = comment.body.replace(/\/reject\s*/, '').trim()
+            const reason = firstLine.replace(/^\/reject\s*/, '').trim()
 
             await github.rest.issues.createComment({
               owner: context.repo.owner,
@@ -466,3 +640,27 @@ jobs:
               state: 'closed',
               state_reason: 'not_planned',
             })
+
+  # 阶段五：PR 合并/关闭后清理 friend-link/ 分支
+  # 合并由站长执行，closed 事件触发者不是 GITHUB_TOKEN，不受防递归限制
+  cleanup-branch:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && startsWith(github.event.pull_request.head.ref, 'friend-link/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 删除友链分支
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const branch = context.payload.pull_request.head.ref
+
+            try {
+              await github.rest.git.deleteRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${branch}`,
+              })
+              core.info(`已删除分支 ${branch}`)
+            }
+            catch (error) {
+              core.info(`分支 ${branch} 删除失败（可能已被自动删除）：${error.message}`)
+            }
