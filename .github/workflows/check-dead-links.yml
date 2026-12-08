@@ -60,7 +60,7 @@ jobs:
                   if (attempt === retries - 1) {
                     return {
                       alive: false,
-                      error: error.name === 'AbortError' ? '请求超时（10s）' : error.message,
+                      error: ['TimeoutError', 'AbortError'].includes(error.name) ? '请求超时（10s）' : error.message,
                     }
                   }
                 }
@@ -99,8 +99,38 @@ jobs:
               }
             }
 
+            const titlePrefix = '[巡检报告]'
+
+            async function findOpenReport() {
+              const existing = await github.rest.issues.listForRepo({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: 'open',
+                per_page: 100,
+              })
+              return existing.data.find(issue => issue.title.startsWith(titlePrefix))
+            }
+
             if (deadLinks.length === 0) {
               core.info('巡检完成，所有友链均可正常访问')
+
+              const previous = await findOpenReport()
+              if (previous) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: previous.number,
+                  body: '本轮巡检全部友链均可正常访问，本报告自动关闭。',
+                })
+                await github.rest.issues.update({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: previous.number,
+                  state: 'closed',
+                  state_reason: 'completed',
+                })
+                core.info(`已关闭恢复正常的巡检报告 Issue #${previous.number}`)
+              }
               return
             }
 
@@ -110,15 +140,7 @@ jobs:
               + deadLinks.map(link => `- **${link.name}**：${link.url}\n  文件：\`content/friends/${link.file}\`\n  报错：\`${link.error}\``).join('\n\n')
               + `\n\n---\n\n> 部分站点可能因反爬策略导致超时，请手动验证。确认失效后请删除对应的 JSON 文件。`
 
-            const titlePrefix = '[巡检报告]'
-            const existing = await github.rest.issues.listForRepo({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              state: 'open',
-              per_page: 100,
-            })
-
-            const previous = existing.data.find(issue => issue.title.startsWith(titlePrefix))
+            const previous = await findOpenReport()
 
             if (previous) {
               await github.rest.issues.createComment({
@@ -127,15 +149,40 @@ jobs:
                 issue_number: previous.number,
                 body,
               })
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: previous.number,
+                title: `${titlePrefix} 发现 ${deadLinks.length} 个疑似失效的友链`,
+              })
               core.info(`已在既有 Issue #${previous.number} 中更新巡检结果`)
               return
+            }
+
+            const reportLabel = '巡检报告'
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: reportLabel,
+              })
+            }
+            catch (error) {
+              if (error.status !== 404) throw error
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: reportLabel,
+                color: 'fbca04',
+                description: '友链死链巡检报告',
+              })
             }
 
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
               title: `${titlePrefix} 发现 ${deadLinks.length} 个疑似失效的友链`,
-              labels: ['待审核'],
+              labels: [reportLabel],
               body,
               assignees: [context.repo.owner],
             })
