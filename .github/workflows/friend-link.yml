@@ -204,8 +204,15 @@ jobs:
             })
 
   # 阶段二：审核通过后生成 JSON 并创建 PR
+  # 同一工作流运行内通过 needs 串行执行，避免依赖 GITHUB_TOKEN 加标签触发新运行
   approve:
-    if: github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved'
+    needs: [review, accept]
+    if: |
+      always() && (
+        (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved') ||
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept') && needs.accept.result == 'success') ||
+        (github.event_name == 'issues' && github.event.action == 'opened' && github.event.issue.user.login == github.repository_owner && needs.review.result == 'success')
+      )
     runs-on: ubuntu-latest
     steps:
       - name: 拉取仓库
@@ -216,8 +223,26 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const issue = context.payload.issue
-            const labels = issue.labels.map(label => label.name)
+            // payload 中的 labels 是事件发生时的快照，/accept 路径下 approved 可能刚被添加
+            const issueNumber = context.payload.issue.number
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            })
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+
+            if (issue.state !== 'open') {
+              core.info('Issue 已关闭，跳过创建 PR')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            if (!labels.includes('approved') || labels.includes('rejected')) {
+              core.info('Issue 未处于 approved 状态，跳过创建 PR')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
 
             if (!labels.includes('friend-link') && !issue.title.includes('友链申请')) {
               core.info('非友链申请 Issue，跳过')
@@ -350,8 +375,20 @@ jobs:
               return
             }
 
-            const labels = issue.labels.map(label => label.name)
-            if (labels.includes('approved')) return
+            // 支持拒绝后重新审核：清理旧状态，再确保 approved 存在
+            for (const label of ['rejected', '待审核']) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: label,
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+            }
 
             await github.rest.issues.addLabels({
               owner: context.repo.owner,
@@ -389,16 +426,18 @@ jobs:
             const labels = issue.labels.map(label => label.name)
             if (!labels.includes('friend-link') && !issue.title.includes('友链申请')) return
 
-            try {
-              await github.rest.issues.removeLabel({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: issue.number,
-                name: '待审核',
-              })
-            }
-            catch {
-              // 标签可能不存在
+            for (const label of ['待审核', 'approved']) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: label,
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
             }
 
             await github.rest.issues.addLabels({
