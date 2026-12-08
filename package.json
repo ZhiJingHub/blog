@@ -6,6 +6,7 @@
     "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
+    "generate:favicon": "node scripts/generate-favicon.mjs",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
     "lint": "eslint .",
@@ -33,6 +34,7 @@
   "devDependencies": {
     "@nuxt/eslint": "^1.17.0",
     "better-sqlite3": "^13.2.0",
+    "sharp": "^0.35.6",
     "typescript": "^5.9.3",
     "vue-tsc": "^3.4.0"
   }
