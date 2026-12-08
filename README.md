@@ -200,15 +200,38 @@ https://unpkg.com/@sveltia/cms@5.6.7/dist/sveltia-cms.js
 
 升级时只修改这一处版本号并提交部署即可，不使用浮动 `latest`。
 
-### OAuth 登录（后续可选）
+### GitHub OAuth 登录
 
-当前只启用 Token 登录。后续如需 OAuth：
+已配置 Sveltia CMS Authenticator：
 
-- 部署官方 Sveltia Authenticator 到 Cloudflare Workers
-- 在 `config.yml` 的 `backend` 中补充 `base_url`
-- 不需要引入 Nuxt 服务端路由或数据库
+```yaml
+backend:
+  name: github
+  repo: ZhiJingHub/blog
+  branch: main
+  base_url: https://auth.iwexe.top
+```
 
-本轮未部署 Authenticator，也未创建任何 OAuth App。
+对应 GitHub App 的回调地址：
+
+```text
+https://auth.iwexe.top/callback
+```
+
+Sveltia Authenticator Worker 环境变量：
+
+```text
+GITHUB_CLIENT_ID
+GITHUB_CLIENT_SECRET
+ALLOWED_DOMAINS=iwexe.top
+```
+
+配置完成后，后台登录页可同时使用：
+
+- 使用 GitHub 登录
+- 使用访问令牌登录
+
+Token 和 OAuth Secret 都只保存在浏览器或 Cloudflare Worker 中，不进入仓库。
 
 ### 回滚
 
