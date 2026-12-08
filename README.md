@@ -25,6 +25,14 @@
 - RSS `/rss.xml`
 - Sitemap `/sitemap.xml` 与 Robots `/robots.txt`（由 `@nuxtjs/seo` 生成）
 
+### 内容管理（Sveltia CMS）
+
+- 后台地址：`/admin/`，纯静态页面，不参与 Nuxt 构建
+- 使用 GitHub fine-grained access token 登录，无需 OAuth 代理
+- 可视化表单 + Markdown 原文编辑文章，支持 `content/posts` 与 `content/friends`
+- 保存即直接 commit 到 `main`，触发 Cloudflare 自动重建
+- 媒体文件按文章 slug 写入 `public/posts/<slug>/img/`
+
 ### 封面生成器
 
 独立 Nuxt Layer，路径 `/cover`，纯客户端渲染：
@@ -69,6 +77,7 @@ Cache-Control: public, s-maxage=300, stale-while-revalidate=600
 | 框架 | Nuxt 4（`app/` + `layers/` + `shared/`） |
 | 语言 | TypeScript 严格模式 |
 | 内容 | `@nuxt/content` v3（Markdown / MDC / 全文搜索） |
+| 内容管理 | Sveltia CMS（Git-based，静态 `/admin/` 后台） |
 | UI | `@nuxt/ui` v4 + Tailwind CSS v4 |
 | 图标 | `@nuxt/icon` + MDI / Simple Icons |
 | 图片 | `@nuxt/image`、WebP / AVIF 静态资源 |
@@ -125,6 +134,92 @@ Umami 的公开配置已在 `nuxt.config.ts` 中提供默认值，通常只需�
 未配置 Token 时 `/api/views` 返回 `0`，不影响页面渲染。
 
 参考 `.env.example`，不要提交真实 Token。
+
+## 内容管理（Sveltia CMS）
+
+后台是 `public/admin/` 下的两个静态文件，不进入 Nuxt 构建，也不依赖数据库：
+
+```text
+public/admin/index.html   # Sveltia CMS 入口
+public/admin/config.yml   # 内容集合与字段配置
+```
+
+部署后可访问：
+
+```text
+https://iwexe.top/admin/
+```
+
+> 部分平台也会自动处理 `/admin` 重定向；两个地址以部署后的实际访问结果为准。
+
+### GitHub Token 登录
+
+本轮使用 GitHub fine-grained personal access token 登录，不需要 OAuth 代理服务。
+
+1. 使用 ZhiJingHub 账号登录 GitHub
+2. 进入 **Settings → Developer settings → Personal access tokens → Fine-grained tokens**
+3. 点击 **Generate new token**
+4. 填写：
+
+| 项目 | 值 |
+| --- | --- |
+| Resource owner | `ZhiJingHub` |
+| Repository access | `Only select repositories` → `ZhiJingHub/blog` |
+| Expiration | 按需设置，建议较短周期并定期轮换 |
+
+5. 在 **Repository permissions** 中设置：
+
+| 权限 | 级别 |
+| --- | --- |
+| Contents | Read and write |
+| Metadata | Read-only（自动勾选） |
+
+6. 生成后立即复制 Token
+7. 打开后台登录页，粘贴 Token 登录
+
+Token 只保存在浏览器本地，不要发到聊天、不要提交到仓库、不要写入 `.env` 或任何构建变量。
+
+### 正文与字段
+
+- 文章集合为 `content/posts`，使用 `nested` + `index_file: index`，新建文章生成 `content/posts/<slug>/index.md`
+- 正文字段为 `widget: markdown`，直接编辑 Markdown 原文，不使用富文本/richtext 转换
+- 现有文章日期为纯 `YYYY-MM-DD` 字符串，CMS 的 `date` / `updated` / `addedAt` 均使用 `YYYY-MM-DD`，不包含时间
+- 文章媒体目录按现有习惯配置：
+  - `media_folder: /public/posts/{{slug}}/img`
+  - `public_folder: /posts/{{slug}}/img`
+- 顶层默认媒体目录为 `public/images` / `/images`
+- 友链集合为 `content/friends`，JSON 输出，头像字段使用外链字符串而不是图片上传字段
+
+### 脚本版本与升级
+
+`public/admin/index.html` 固定使用：
+
+```text
+https://unpkg.com/@sveltia/cms@5.6.7/dist/sveltia-cms.js
+```
+
+升级时只修改这一处版本号并提交部署即可，不使用浮动 `latest`。
+
+### OAuth 登录（后续可选）
+
+当前只启用 Token 登录。后续如需 OAuth：
+
+- 部署官方 Sveltia Authenticator 到 Cloudflare Workers
+- 在 `config.yml` 的 `backend` 中补充 `base_url`
+- 不需要引入 Nuxt 服务端路由或数据库
+
+本轮未部署 Authenticator，也未创建任何 OAuth App。
+
+### 回滚
+
+删除以下两个文件并重新部署即可：
+
+```text
+public/admin/index.html
+public/admin/config.yml
+```
+
+Sveltia CMS 不参与构建、不修改运行时，删除后对站点内容与页面零影响。
 
 ## 内容写作
 
@@ -213,6 +308,7 @@ tags:
 | `/sitemap.xml` | 构建期预渲染 |
 | `/robots.txt` | 构建期预渲染 |
 | `/cover` | 纯客户端渲染（`ssr: false`） |
+| `/admin/` | `public/admin/` 静态页面，不参与构建 |
 | `/api/**` | 运行时边缘函数 |
 
 所有静态页面由 CDN 直接分发，不在运行时查询 Content SQLite，也不在运行时调用 `sharp`。
@@ -375,6 +471,7 @@ Vercel 会自动识别 pnpm 与 Nuxt，通常不需要设置 `NITRO_PRESET`。
 │   ├── avatar.webp
 │   ├── og-image.webp
 │   ├── default-cover.svg
+│   ├── admin/                   Sveltia CMS 静态后台
 │   ├── posts/                   文章配图
 │   └── katex/                   KaTeX CSS 与字体
 ├── .github/

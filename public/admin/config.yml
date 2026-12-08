@@ -1,0 +1,113 @@
+backend:
+  name: github
+  repo: ZhiJingHub/blog
+  branch: main
+
+media_folder: public/images
+public_folder: /images
+
+collections:
+  - name: posts
+    label: 文章
+    label_singular: 文章
+    folder: content/posts
+    nested:
+      depth: 2
+      subfolders: true
+      summary: '{{title}}'
+    meta:
+      path:
+        index_file: index
+    media_folder: /public/posts/{{slug}}/img
+    public_folder: /posts/{{slug}}/img
+    create: true
+    delete: true
+    summary: '{{title}}'
+    sortable_fields: [date, title]
+    fields:
+      - label: 标题
+        name: title
+        widget: string
+        required: true
+      - label: 发布日期
+        name: date
+        widget: datetime
+        date_format: YYYY-MM-DD
+        time_format: false
+        required: true
+      - label: 简介
+        name: description
+        widget: text
+        required: true
+      - label: 封面图
+        name: image
+        widget: image
+        required: false
+      - label: 置顶
+        name: pinned
+        widget: boolean
+        default: false
+        required: false
+      - label: 草稿
+        name: draft
+        widget: boolean
+        default: false
+        required: false
+      - label: 更新日期
+        name: updated
+        widget: datetime
+        date_format: YYYY-MM-DD
+        time_format: false
+        required: false
+      - label: 标签
+        name: tags
+        widget: list
+        default: []
+        required: false
+        field:
+          label: 标签
+          name: tag
+          widget: string
+      - label: 作者
+        name: author
+        widget: string
+        required: false
+      - label: 正文
+        name: body
+        widget: markdown
+        required: false
+
+  - name: friends
+    label: 友链
+    label_singular: 友链
+    folder: content/friends
+    extension: json
+    format: json
+    create: true
+    delete: true
+    identifier_field: name
+    slug: '{{fields.name}}'
+    summary: '{{name}}'
+    fields:
+      - label: 站点名称
+        name: name
+        widget: string
+        required: true
+      - label: 站点地址
+        name: url
+        widget: string
+        required: true
+      - label: 头像地址
+        name: avatar
+        widget: string
+        required: false
+      - label: 站点描述
+        name: description
+        widget: string
+        required: true
+      - label: 添加日期
+        name: addedAt
+        widget: datetime
+        date_format: YYYY-MM-DD
+        time_format: false
+        required: true
