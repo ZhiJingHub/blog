@@ -48,7 +48,7 @@ export const site = {
     {
       name: '邮箱',
       icon: 'mdi:email-outline',
-      url: 'mailto:me@iwexe.top',
+      url: 'mailto:i@mail.iwexe.de',
       color: '#ea4335',
     },
   ] satisfies SiteLink[],

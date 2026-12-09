@@ -209,13 +209,13 @@ backend:
   name: github
   repo: ZhiJingHub/blog
   branch: main
-  base_url: https://auth.iwexe.top
+  base_url: https://auth.iwexe.de
 ```
 
 对应 GitHub App 的回调地址：
 
 ```text
-https://auth.iwexe.top/callback
+https://auth.iwexe.de/callback
 ```
 
 Sveltia Authenticator Worker 环境变量：
@@ -226,7 +226,7 @@ GITHUB_CLIENT_SECRET
 ALLOWED_DOMAINS=iwexe.de
 ```
 
-> 认证器本身的域名仍是 `auth.iwexe.top`，不随博客主域迁移。
+> 认证器已迁移至 `auth.iwexe.de`，与博客主域保持一致。
 
 配置完成后，后台登录页可同时使用：
 

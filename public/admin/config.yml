@@ -2,7 +2,7 @@ backend:
   name: github
   repo: ZhiJingHub/blog
   branch: main
-  base_url: https://auth.iwexe.top
+  base_url: https://auth.iwexe.de
 
 media_folder: public/images
 public_folder: /images
