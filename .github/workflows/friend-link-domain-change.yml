@@ -1,0 +1,935 @@
+name: 友链域名变更审核
+
+on:
+  issues:
+    types: [opened, reopened, labeled]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  # 阶段一：Issue 提交/重开时校验原域名归属、新域名可用性与归属信号
+  review:
+    if: github.event_name == 'issues' && (github.event.action == 'opened' || github.event.action == 'reopened')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v7
+
+      - name: 解析并校验域名变更申请
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+            const isChange = labels.includes('友链变更') || issue.title.startsWith('[友链域名变更]')
+
+            if (!isChange) {
+              core.info('非友链域名变更 Issue，跳过')
+              return
+            }
+
+            if (!labels.includes('友链变更')) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['友链变更'],
+              })
+            }
+
+            const body = (issue.body || '').replace(/\r\n/g, '\n')
+
+            function extractFrom(text, label) {
+              const safeLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              const regex = new RegExp(`###\\s*${safeLabel}\\s*\\n+([\\s\\S]*?)(?=\\n+###|$)`)
+              const match = text.match(regex)
+              let value = match ? match[1].trim() : ''
+              if (value === '_No response_') value = ''
+              return value
+            }
+
+            function extract(label) {
+              return extractFrom(body, label)
+            }
+
+            const siteName = extract('站点名称')
+            const oldUrl = extract('原域名')
+            const newUrl = extract('新域名')
+            const newAvatar = extract('新头像地址')
+            const newDescription = extract('新简介')
+            const notes = extract('备注')
+            const confirm = extract('确认')
+
+            async function reply(message) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: message,
+              })
+            }
+
+            async function stop(message) {
+              await reply(message)
+              core.info(message)
+            }
+
+            // 重开后的旧状态清理
+            try {
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                name: 'rejected',
+              })
+            }
+            catch {
+              // 标签可能不存在
+            }
+
+            if (!siteName || !oldUrl || !newUrl) {
+              await stop('## 友链域名变更未通过\n\n原因：站点名称、原域名、新域名均为必填项。')
+              return
+            }
+
+            if (!/- \[[xX]\]/.test(confirm)) {
+              await stop('## 友链域名变更未通过\n\n原因：请勾选确认项后再提交。')
+              return
+            }
+
+            try {
+              const parsed = new URL(newUrl)
+              if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+            }
+            catch {
+              await stop(`## 友链域名变更未通过\n\n原因：新域名 \`${newUrl}\` 不是有效的 HTTP / HTTPS 地址。`)
+              return
+            }
+
+            try {
+              new URL(oldUrl)
+            }
+            catch {
+              await stop(`## 友链域名变更未通过\n\n原因：原域名 \`${oldUrl}\` 不是有效的地址。`)
+              return
+            }
+
+            // 归一化后比较，与现行友链查重同一套规则
+            function normalizeUrlKey(value) {
+              try {
+                const parsed = new URL(value)
+                const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+                  + (parsed.port ? `:${parsed.port}` : '')
+                const pathname = parsed.pathname.replace(/\/+$/, '')
+                return `${host}${pathname}${parsed.search}`
+              }
+              catch {
+                return value
+              }
+            }
+
+            const fs = require('fs')
+            const path = require('path')
+            const friendsDirectory = 'content/friends'
+            const entries = []
+
+            if (fs.existsSync(friendsDirectory)) {
+              for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
+                try {
+                  const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
+                  if (data.url) entries.push({ file: path.join(friendsDirectory, file), data })
+                }
+                catch {
+                  // 忽略损坏的 JSON 文件
+                }
+              }
+            }
+
+            const oldKey = normalizeUrlKey(oldUrl)
+            const matches = entries.filter(entry => normalizeUrlKey(entry.data.url) === oldKey)
+
+            if (matches.length === 0) {
+              await stop('## 友链域名变更未通过\n\n原因：未找到该域名的友链记录，如为新申请请走友链申请模板。')
+              return
+            }
+
+            if (matches.length > 1) {
+              await stop('## 友链域名变更未通过\n\n原因：检测到多条匹配该原域名的友链记录，数据异常，请人工处理。')
+              return
+            }
+
+            const matched = matches[0]
+            const newKey = normalizeUrlKey(newUrl)
+
+            if (newKey === oldKey) {
+              await stop('## 友链域名变更未通过\n\n原因：新旧域名无实际变更。')
+              return
+            }
+
+            const collisions = entries.filter(entry => entry.file !== matched.file && normalizeUrlKey(entry.data.url) === newKey)
+
+            if (collisions.length) {
+              await stop(`## 友链域名变更未通过\n\n原因：新域名已存在于友链记录（${collisions[0].data.name}），请确认后重试。`)
+              return
+            }
+
+            // 与 review/approve 另一处保持同步
+            const spamPatterns = [
+              /博彩/i, /赌博/i, /彩票/i, /色情/i, /成人/i, /约炮/i,
+              /翻墙/i, /破解/i, /盗版/i, /外挂/i, /刷单/i, /网赚/i,
+              /传销/i, /代孕/i, /枪支/i, /毒品/i, /localhost/i, /127\.0\.0\./,
+            ]
+            const scanText = [siteName, newUrl, newDescription].join(' ')
+
+            if (spamPatterns.some(pattern => pattern.test(scanText))) {
+              await stop('## 友链域名变更未通过\n\n原因：检测到违规内容。')
+              return
+            }
+
+            if (newAvatar) {
+              try {
+                const parsed = new URL(newAvatar)
+                if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+              }
+              catch {
+                await stop(`## 友链域名变更未通过\n\n原因：新头像地址 \`${newAvatar}\` 不是有效的 HTTP / HTTPS 地址。`)
+                return
+              }
+            }
+
+            // 与 review/approve 另一处保持同步
+            async function checkSite(url, retries = 2) {
+              for (let attempt = 0; attempt < retries; attempt += 1) {
+                try {
+                  const response = await fetch(url, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: {
+                      'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)',
+                      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    },
+                    signal: AbortSignal.timeout(10000),
+                  })
+
+                  if (response.ok || [401, 403].includes(response.status)) return true
+                }
+                catch (error) {
+                  core.info(`访问失败（第 ${attempt + 1} 次）：${error.message}`)
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 2000))
+              }
+
+              return false
+            }
+
+            if (!(await checkSite(newUrl))) {
+              await stop(`## 友链域名变更未通过\n\n原因：无法访问新域名 \`${newUrl}\`（超时或被拒绝）。`)
+              return
+            }
+
+            const openIssues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: '友链变更',
+              per_page: 100,
+            })
+            const duplicate = openIssues.data.find(other =>
+              other.number !== issue.number
+              && other.title.startsWith('[友链域名变更]')
+              && normalizeUrlKey(extractFrom((other.body || '').replace(/\r\n/g, '\n'), '原域名')) === oldKey,
+            )
+
+            if (duplicate) {
+              await stop(`## 友链域名变更未通过\n\n原因：已有未关闭的同原域名变更申请：#${duplicate.number}，请在该 Issue 中继续处理。`)
+              return
+            }
+
+            // 归属软信号：只提供证据，最终由站长判断
+            async function checkRedirect() {
+              try {
+                const response = await fetch(oldUrl, {
+                  method: 'GET',
+                  redirect: 'manual',
+                  headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)' },
+                  signal: AbortSignal.timeout(10000),
+                })
+                const location = response.headers.get('location')
+
+                if ([301, 302, 303, 307, 308].includes(response.status) && location) {
+                  const target = new URL(location, oldUrl)
+                  return {
+                    ok: normalizeUrlKey(target.href) === newKey,
+                    detail: `HTTP ${response.status} → ${target.href}`,
+                  }
+                }
+
+                return { ok: false, detail: `HTTP ${response.status}，未跳转` }
+              }
+              catch (error) {
+                return { ok: false, detail: error.message }
+              }
+            }
+
+            async function checkBacklink() {
+              const candidates = ['', '/friends', '/links']
+
+              for (const candidate of candidates) {
+                try {
+                  const response = await fetch(new URL(candidate, newUrl).href, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)' },
+                    signal: AbortSignal.timeout(10000),
+                  })
+                  const html = await response.text()
+
+                  if (/https?:\/\/(?:www\.)?iwexe\.de(?:[/"'\s>]|$)/i.test(html)) {
+                    return { ok: true, detail: `在${candidate || '首页'}发现指向 iwexe.de 的链接` }
+                  }
+                }
+                catch {
+                  // 继续尝试下一个路径
+                }
+              }
+
+              return { ok: false, detail: '首页/友链页未发现指向 iwexe.de 的链接' }
+            }
+
+            const redirect = await checkRedirect()
+            const backlink = await checkBacklink()
+            const oldAlive = await checkSite(oldUrl)
+
+            const signalRows = [
+              `- 老站跳转：${redirect.ok ? '✓' : '✗'}（${redirect.detail}）`,
+              `- 新站回链：${backlink.ok ? '✓' : '✗'}（${backlink.detail}）`,
+              `- 老站状态：${oldAlive ? '✓ 可达' : '✗ 不可达'}`,
+            ]
+
+            if (!redirect.ok && !backlink.ok) {
+              signalRows.push('', '> ⚠️ 未能自动验证新旧站点归属同一人，请站长人工核实后再 `/accept`。')
+            }
+
+            if (!labels.includes('待审核')) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                labels: ['待审核'],
+              })
+            }
+
+            await reply([
+              '## 友链域名变更待审核',
+              '',
+              '| 项目 | 内容 |',
+              '| --- | --- |',
+              `| 站点名称 | ${siteName} |`,
+              `| 原域名 | ${matched.data.url} |`,
+              `| 新域名 | ${newUrl} |`,
+              `| 新头像 | ${newAvatar || '（保持原头像）'} |`,
+              `| 新简介 | ${newDescription || '（保持原简介）'} |`,
+              `| 备注 | ${notes || '（无）'} |`,
+              '',
+              '### 归属信号',
+              ...signalRows,
+              '',
+              '---',
+              '',
+              '管理员审核方式：回复 `/accept` 或 `/reject`。',
+            ].join('\n'))
+
+  # 阶段二：审核通过后复检并生成变更 PR
+  approve:
+    needs: [review, accept]
+    if: |
+      always() && (
+        (github.event_name == 'issues' && github.event.action == 'labeled' && github.event.label.name == 'approved') ||
+        (github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept') && needs.accept.outputs.accepted == 'true')
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v7
+
+      - name: 复检并生成变更
+        id: generate
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issueNumber = context.payload.issue.number
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            })
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+            const isChange = labels.includes('友链变更') || issue.title.startsWith('[友链域名变更]')
+
+            if (issue.state !== 'open') {
+              core.info('Issue 已关闭，跳过创建 PR')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            if (!labels.includes('approved')) {
+              core.info('Issue 未处于 approved 状态，跳过创建 PR')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            if (labels.includes('rejected')) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '检测到 `rejected` 与 `approved` 标签并存，已跳过创建 PR；请先移除 `rejected` 标签，或回复 `/accept` 重新审核。',
+              })
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            if (!isChange) {
+              core.info('非友链域名变更 Issue，跳过')
+              core.exportVariable('SKIP_PR', 'true')
+              return
+            }
+
+            const body = (issue.body || '').replace(/\r\n/g, '\n')
+
+            function extractFrom(text, label) {
+              const safeLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+              const regex = new RegExp(`###\\s*${safeLabel}\\s*\\n+([\\s\\S]*?)(?=\\n+###|$)`)
+              const match = text.match(regex)
+              let value = match ? match[1].trim() : ''
+              if (value === '_No response_') value = ''
+              return value
+            }
+
+            function extract(label) {
+              return extractFrom(body, label)
+            }
+
+            const siteName = extract('站点名称')
+            const oldUrl = extract('原域名')
+            const newUrl = extract('新域名')
+            const newAvatar = extract('新头像地址')
+            const newDescription = extract('新简介')
+
+            async function fail(reason) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '## 审核通过后复检未通过\n\n'
+                  + `原因：${reason}，已暂停创建 PR。\n\n`
+                  + '请修改 Issue 正文后重新添加 `approved` 标签或回复 `/accept`。',
+              })
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: 'approved',
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+              core.exportVariable('SKIP_PR', 'true')
+            }
+
+            if (!siteName || !oldUrl || !newUrl) {
+              await fail('站点名称、原域名、新域名均为必填项')
+              return
+            }
+
+            if (!/- \[[xX]\]/.test(extract('确认'))) {
+              await fail('确认项未勾选')
+              return
+            }
+
+            try {
+              const parsed = new URL(newUrl)
+              if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+            }
+            catch {
+              await fail(`新域名 \`${newUrl}\` 不是有效的 HTTP / HTTPS 地址`)
+              return
+            }
+
+            try {
+              new URL(oldUrl)
+            }
+            catch {
+              await fail(`原域名 \`${oldUrl}\` 不是有效的地址`)
+              return
+            }
+
+            // 与 review 保持同步
+            function normalizeUrlKey(value) {
+              try {
+                const parsed = new URL(value)
+                const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+                  + (parsed.port ? `:${parsed.port}` : '')
+                const pathname = parsed.pathname.replace(/\/+$/, '')
+                return `${host}${pathname}${parsed.search}`
+              }
+              catch {
+                return value
+              }
+            }
+
+            const fs = require('fs')
+            const path = require('path')
+            const friendsDirectory = 'content/friends'
+            const entries = []
+
+            for (const file of fs.readdirSync(friendsDirectory).filter(name => name.endsWith('.json'))) {
+              try {
+                const data = JSON.parse(fs.readFileSync(path.join(friendsDirectory, file), 'utf8'))
+                if (data.url) entries.push({ file: path.join(friendsDirectory, file), data })
+              }
+              catch {
+                // 忽略损坏的 JSON 文件
+              }
+            }
+
+            const oldKey = normalizeUrlKey(oldUrl)
+            const matches = entries.filter(entry => normalizeUrlKey(entry.data.url) === oldKey)
+
+            if (matches.length === 0) {
+              await fail('未找到该域名的友链记录')
+              return
+            }
+
+            if (matches.length > 1) {
+              await fail('检测到多条匹配该原域名的友链记录，数据异常')
+              return
+            }
+
+            const matched = matches[0]
+            const newKey = normalizeUrlKey(newUrl)
+
+            if (newKey === oldKey) {
+              await fail('新旧域名无实际变更')
+              return
+            }
+
+            const collisions = entries.filter(entry => entry.file !== matched.file && normalizeUrlKey(entry.data.url) === newKey)
+
+            if (collisions.length) {
+              await fail(`新域名已存在于友链记录（${collisions[0].data.name}）`)
+              return
+            }
+
+            // 与 review 另一处保持同步
+            const spamPatterns = [
+              /博彩/i, /赌博/i, /彩票/i, /色情/i, /成人/i, /约炮/i,
+              /翻墙/i, /破解/i, /盗版/i, /外挂/i, /刷单/i, /网赚/i,
+              /传销/i, /代孕/i, /枪支/i, /毒品/i, /localhost/i, /127\.0\.0\./,
+            ]
+            const scanText = [siteName, newUrl, newDescription].join(' ')
+
+            if (spamPatterns.some(pattern => pattern.test(scanText))) {
+              await fail('检测到违规内容')
+              return
+            }
+
+            if (newAvatar) {
+              try {
+                const parsed = new URL(newAvatar)
+                if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('invalid protocol')
+              }
+              catch {
+                await fail(`新头像地址 \`${newAvatar}\` 不是有效的 HTTP / HTTPS 地址`)
+                return
+              }
+            }
+
+            // 与 review 另一处保持同步
+            async function checkSite(url, retries = 2) {
+              for (let attempt = 0; attempt < retries; attempt += 1) {
+                try {
+                  const response = await fetch(url, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: {
+                      'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)',
+                      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    },
+                    signal: AbortSignal.timeout(10000),
+                  })
+
+                  if (response.ok || [401, 403].includes(response.status)) return true
+                }
+                catch (error) {
+                  core.info(`访问失败（第 ${attempt + 1} 次）：${error.message}`)
+                }
+
+                await new Promise(resolve => setTimeout(resolve, 2000))
+              }
+
+              return false
+            }
+
+            if (!(await checkSite(newUrl))) {
+              await fail(`无法访问新域名 \`${newUrl}\`（超时或被拒绝）`)
+              return
+            }
+
+            const openIssues = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: '友链变更',
+              per_page: 100,
+            })
+            const duplicate = openIssues.data.find(other =>
+              other.number !== issue.number
+              && other.title.startsWith('[友链域名变更]')
+              && normalizeUrlKey(extractFrom((other.body || '').replace(/\r\n/g, '\n'), '原域名')) === oldKey,
+            )
+
+            if (duplicate) {
+              await fail(`已有未关闭的同原域名变更申请：#${duplicate.number}`)
+              return
+            }
+
+            // 归属软信号（写入 PR 描述）
+            async function checkRedirect() {
+              try {
+                const response = await fetch(oldUrl, {
+                  method: 'GET',
+                  redirect: 'manual',
+                  headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)' },
+                  signal: AbortSignal.timeout(10000),
+                })
+                const location = response.headers.get('location')
+
+                if ([301, 302, 303, 307, 308].includes(response.status) && location) {
+                  const target = new URL(location, oldUrl)
+                  return {
+                    ok: normalizeUrlKey(target.href) === newKey,
+                    detail: `HTTP ${response.status} → ${target.href}`,
+                  }
+                }
+
+                return { ok: false, detail: `HTTP ${response.status}，未跳转` }
+              }
+              catch (error) {
+                return { ok: false, detail: error.message }
+              }
+            }
+
+            async function checkBacklink() {
+              const candidates = ['', '/friends', '/links']
+
+              for (const candidate of candidates) {
+                try {
+                  const response = await fetch(new URL(candidate, newUrl).href, {
+                    method: 'GET',
+                    redirect: 'follow',
+                    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ZhiJingBlogFriendLinkBot/1.0; +https://iwexe.de)' },
+                    signal: AbortSignal.timeout(10000),
+                  })
+                  const html = await response.text()
+
+                  if (/https?:\/\/(?:www\.)?iwexe\.de(?:[/"'\s>]|$)/i.test(html)) {
+                    return { ok: true, detail: `在${candidate || '首页'}发现指向 iwexe.de 的链接` }
+                  }
+                }
+                catch {
+                  // 继续尝试下一个路径
+                }
+              }
+
+              return { ok: false, detail: '首页/友链页未发现指向 iwexe.de 的链接' }
+            }
+
+            const redirect = await checkRedirect()
+            const backlink = await checkBacklink()
+            const oldAlive = await checkSite(oldUrl)
+
+            const signalRows = [
+              `- 老站跳转：${redirect.ok ? '✓' : '✗'}（${redirect.detail}）`,
+              `- 新站回链：${backlink.ok ? '✓' : '✗'}（${backlink.detail}）`,
+              `- 老站状态：${oldAlive ? '✓ 可达' : '✗ 不可达'}`,
+            ]
+
+            if (!redirect.ok && !backlink.ok) {
+              signalRows.push('', '> ⚠️ 未能自动验证新旧站点归属同一人，请站长人工核实后再合并。')
+            }
+
+            const nameChanged = siteName !== matched.data.name
+            let targetPath = matched.file
+
+            if (nameChanged) {
+              const slug = siteName
+                .replace(/[\\/:*?"<>|\s]+/g, '_')
+                .replace(/_+/g, '_')
+                .replace(/^_+|_+$/g, '')
+                .slice(0, 60) || `friend-${issue.number}`
+
+              targetPath = path.join(friendsDirectory, `${slug}.json`)
+
+              if (targetPath !== matched.file && fs.existsSync(targetPath)) {
+                targetPath = path.join(friendsDirectory, `${slug}-${issue.number}.json`)
+              }
+            }
+
+            const updated = {
+              ...matched.data,
+              name: siteName,
+              url: newUrl,
+              avatar: newAvatar || matched.data.avatar || null,
+              description: newDescription || matched.data.description,
+              addedAt: matched.data.addedAt,
+            }
+
+            if (nameChanged && targetPath !== matched.file) {
+              fs.unlinkSync(matched.file)
+            }
+
+            fs.writeFileSync(targetPath, `${JSON.stringify(updated, null, 2)}\n`)
+
+            // 校验通过、确认创建 PR 前清理「待审核」
+            try {
+              await github.rest.issues.removeLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                name: '待审核',
+              })
+            }
+            catch {
+              // 标签可能不存在
+            }
+
+            core.exportVariable('SKIP_PR', 'false')
+            core.exportVariable('CHANGE_NAME', siteName)
+            core.exportVariable('CHANGE_OLD_URL', matched.data.url)
+            core.exportVariable('CHANGE_NEW_URL', newUrl)
+            core.exportVariable('CHANGE_FILE', targetPath)
+            core.exportVariable('CHANGE_SIGNALS', signalRows.join('\n'))
+
+      - name: 创建 Pull Request
+        id: pr
+        if: env.SKIP_PR != 'true'
+        uses: peter-evans/create-pull-request@v8
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: friend-link-change/issue-${{ github.event.issue.number }}
+          delete-branch: true
+          add-paths: content/friends
+          commit-message: "friend-link-change: 更新友链 ${{ env.CHANGE_NAME }} 的域名"
+          title: "友链域名变更：${{ env.CHANGE_NAME }} ${{ env.CHANGE_OLD_URL }} → ${{ env.CHANGE_NEW_URL }}"
+          body: |
+            自动更新友链域名。
+
+            - 站点名称：${{ env.CHANGE_NAME }}
+            - 原域名：${{ env.CHANGE_OLD_URL }}
+            - 新域名：${{ env.CHANGE_NEW_URL }}
+            - 数据文件：`${{ env.CHANGE_FILE }}`
+            - 申请 Issue：#${{ github.event.issue.number }}
+
+            ### 归属信号
+            ${{ env.CHANGE_SIGNALS }}
+
+            Closes #${{ github.event.issue.number }}
+
+      - name: 回告申请人并清理状态标签
+        if: steps.pr.outputs.pull-request-url != ''
+        uses: actions/github-script@v9
+        env:
+          PR_URL: ${{ steps.pr.outputs.pull-request-url }}
+        with:
+          script: |
+            const issueNumber = context.payload.issue.number
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: `已创建友链域名变更 PR：${process.env.PR_URL}\n\n合并由站长手动操作；PR 合并/关闭后分支会自动清理。`,
+            })
+
+            for (const name of ['approved', '待审核']) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  name,
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+            }
+
+  # 阶段三：管理员回复 /accept
+  accept:
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/accept')
+    runs-on: ubuntu-latest
+    outputs:
+      accepted: ${{ steps.mark.outputs.accepted }}
+    steps:
+      - name: 标记为通过
+        id: mark
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue
+            const comment = context.payload.comment
+
+            if (issue.pull_request) return
+            if (comment.user.login === 'github-actions[bot]') return
+
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+            if (!labels.includes('友链变更') && !issue.title.startsWith('[友链域名变更]')) return
+
+            if (issue.state === 'closed') return
+
+            const firstLine = (comment.body || '').split(/\r?\n/).map(line => line.trim()).find(Boolean) || ''
+            if (!firstLine.startsWith('/accept')) return
+
+            const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
+            if (!isAdmin) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '只有仓库管理员才能审核友链域名变更申请。',
+              })
+              return
+            }
+
+            for (const label of ['rejected', '待审核']) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: label,
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['approved'],
+            })
+
+            core.setOutput('accepted', 'true')
+
+  # 阶段四：管理员回复 /reject
+  reject:
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/reject')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拒绝申请
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const issue = context.payload.issue
+            const comment = context.payload.comment
+
+            if (issue.pull_request) return
+            if (comment.user.login === 'github-actions[bot]') return
+            if (issue.state === 'closed') return
+
+            const firstLine = (comment.body || '').split(/\r?\n/).map(line => line.trim()).find(Boolean) || ''
+            if (!firstLine.startsWith('/reject')) return
+
+            const isAdmin = ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(comment.author_association)
+            if (!isAdmin) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: '只有仓库管理员才能审核友链域名变更申请。',
+              })
+              return
+            }
+
+            const labels = issue.labels.map(label => typeof label === 'string' ? label : label.name)
+            if (!labels.includes('友链变更') && !issue.title.startsWith('[友链域名变更]')) return
+
+            for (const label of ['待审核', 'approved']) {
+              try {
+                await github.rest.issues.removeLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issue.number,
+                  name: label,
+                })
+              }
+              catch {
+                // 标签可能不存在
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: ['rejected'],
+            })
+
+            const reason = firstLine.replace(/^\/reject\s*/, '').trim()
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body:
+                '## 友链域名变更未通过\n\n'
+                + (reason ? `原因：${reason}\n\n` : '')
+                + '感谢你的申请，欢迎之后再次提交。',
+            })
+
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              state: 'closed',
+              state_reason: 'not_planned',
+            })
+
+  # 阶段五：PR 合并/关闭后清理 friend-link-change/ 分支
+  # 新工作流自带清理，避免改动主友链工作流的现有 job
+  cleanup-branch:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && startsWith(github.event.pull_request.head.ref, 'friend-link-change/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: 删除域名变更分支
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const branch = context.payload.pull_request.head.ref
+
+            try {
+              await github.rest.git.deleteRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `heads/${branch}`,
+              })
+              core.info(`已删除分支 ${branch}`)
+            }
+            catch (error) {
+              core.info(`分支 ${branch} 删除失败（可能已被自动删除）：${error.message}`)
+            }

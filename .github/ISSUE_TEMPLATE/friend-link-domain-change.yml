@@ -1,0 +1,71 @@
+name: 友链域名变更
+description: 已互挂友链的站点更换域名时，申请更新本站友链列表中的地址
+title: '[友链域名变更] '
+labels: ['友链变更', '待审核']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        仅用于已在本站友链列表中的站点更换域名；新申请请返回上一页选择「友链申请」。
+
+        提交前请确认新站已挂有指向本站（https://iwexe.de）的友链。
+
+  - type: input
+    id: name
+    attributes:
+      label: 站点名称
+      description: 与当前友链列表中一致的名称；若同时改名，填新名称并在备注注明原名
+      placeholder: 例如：致靖的博客
+    validations:
+      required: true
+
+  - type: input
+    id: old_url
+    attributes:
+      label: 原域名
+      description: 当前友链列表里指向你的域名
+      placeholder: https://old.example.com
+    validations:
+      required: true
+
+  - type: input
+    id: new_url
+    attributes:
+      label: 新域名
+      description: 变更后的完整地址
+      placeholder: https://new.example.com
+    validations:
+      required: true
+
+  - type: input
+    id: avatar
+    attributes:
+      label: 新头像地址
+      description: 不换头像请留空
+      placeholder: https://new.example.com/avatar.webp
+    validations:
+      required: false
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 新简介
+      description: 不改简介请留空
+    validations:
+      required: false
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 备注
+      description: 改名、特殊情况说明
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: 确认
+      options:
+        - label: 我是该站点站长，本次变更属实；新站已挂有指向本站（https://iwexe.de）的友链
+          required: true
