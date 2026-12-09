@@ -147,7 +147,7 @@ public/admin/config.yml   # 内容集合与字段配置
 部署后可访问：
 
 ```text
-https://iwexe.top/admin/
+https://iwexe.de/admin/
 ```
 
 > 部分平台也会自动处理 `/admin` 重定向；两个地址以部署后的实际访问结果为准。
@@ -223,8 +223,10 @@ Sveltia Authenticator Worker 环境变量：
 ```text
 GITHUB_CLIENT_ID
 GITHUB_CLIENT_SECRET
-ALLOWED_DOMAINS=iwexe.top
+ALLOWED_DOMAINS=iwexe.de
 ```
+
+> 认证器本身的域名仍是 `auth.iwexe.top`，不随博客主域迁移。
 
 配置完成后，后台登录页可同时使用：
 
