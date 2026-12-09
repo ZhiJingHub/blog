@@ -1,13 +1,15 @@
 ---
-title: 'Markdown 语法速查手册'
-date: '2026-05-30'
-description: '本文档展示本博客支持的所有 Markdown 语法，包括代码高亮、数学公式、Mermaid 图表、MDC 提示框等扩展语法。可作为写作时的参考模板。'
+title: Markdown 语法速查手册
+date: 2026-12-09
+description: 本文档展示本博客支持的所有 Markdown 语法，包括代码高亮、数学公式、Mermaid 图表、MDC 提示框等扩展语法。可作为写作时的参考模板。
 image: /posts/hello-world/img/cover.svg
 pinned: false
 draft: false
+updated: ''
 tags:
   - Markdown
   - 写作
+author: ''
 ---
 
 ## 标题
