@@ -59,7 +59,7 @@ export const site = {
     {
       label: '统计',
       icon: 'mdi:chart-line',
-      to: 'https://iwexe.dpdns.org/share/6Cne5AbPJTsf4ZBy',
+      to: 'https://u.881299.xyz/share/6Cne5AbPJTsf4ZBy',
       external: true,
     },
   ] satisfies SiteNavLink[],

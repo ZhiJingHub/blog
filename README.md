@@ -128,7 +128,7 @@ Umami 的公开配置已在 `nuxt.config.ts` 中提供默认值，通常只需�
 | --- | --- | --- |
 | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | Umami 站点 ID | 已内置 |
 | `NUXT_PUBLIC_UMAMI_SCRIPT_URL` | Umami 统计脚本地址 | 已内置 |
-| `NUXT_UMAMI_API_BASE` | Umami API 根地址（仅服务端） | `https://iwexe.dpdns.org/api` |
+| `NUXT_UMAMI_API_BASE` | Umami API 根地址（仅服务端） | `https://u.881299.xyz/api` |
 | `NUXT_UMAMI_API_TOKEN` | Umami API Token（仅服务端） | 无，需自行配置 |
 
 未配置 Token 时 `/api/views` 返回 `0`，不影响页面渲染。

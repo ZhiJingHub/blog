@@ -93,12 +93,12 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    umamiApiBase: 'https://iwexe.dpdns.org/api',
+    umamiApiBase: 'https://u.881299.xyz/api',
     umamiApiToken: '',
     public: {
       umamiWebsiteId: '34197017-3b4b-4b79-9e0c-48f235e3d7ab',
-      umamiScriptUrl: 'https://iwexe.dpdns.org/info-client.js',
-      walineServerUrl: 'https://i.iwexe.dpdns.org',
+      umamiScriptUrl: 'https://u.881299.xyz/info-client.js',
+      walineServerUrl: 'https://i.881299.xyz',
     },
   },
 
