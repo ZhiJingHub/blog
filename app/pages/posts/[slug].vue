@@ -130,6 +130,10 @@ useSeoMeta({
             <ContentRenderer :value="post" class="max-w-none" />
           </div>
 
+          <ClientOnly>
+            <ArticleComments :path="path" />
+          </ClientOnly>
+
           <UContentSurround
             v-if="surround?.length"
             :surround="surround"
