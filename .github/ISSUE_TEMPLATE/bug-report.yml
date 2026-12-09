@@ -1,0 +1,72 @@
+name: 🐛 Bug 报告
+description: 报告本站（iwexe.de）出现的问题或异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量把下面的信息填完整，方便定位问题。
+        友链申请请不要用这个模板——返回上一页选择「友链申请」。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 你遇到了什么问题？出现在哪个功能或页面？
+      placeholder: 例如：打开某篇文章时评论区一直加载不出来
+    validations:
+      required: true
+  - type: input
+    id: page_url
+    attributes:
+      label: 出问题的页面地址
+      description: 复制浏览器地址栏的完整链接
+      placeholder: https://iwexe.de/posts/...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 按顺序写下你做了什么、问题如何出现；每次都能复现还是偶尔出现，也请注明
+      placeholder: |
+        1. 打开 ……
+        2. 点击 ……
+        3. 出现 ……
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: 期望结果与实际结果
+      description: 你期望看到什么，实际看到了什么（报错信息请原样贴出）
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: 浏览器 / 设备
+      options:
+        - 桌面端 Chrome / Edge
+        - 桌面端 Firefox
+        - 桌面端 Safari
+        - iPhone / iPad Safari
+        - 安卓 Chrome
+        - 微信内置浏览器
+        - 其他（在补充信息里说明）
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏
+      description: 可直接把截图粘贴到这个框里，有助于快速定位
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息
+      description: 其他你觉得相关的信息
+    validations:
+      required: false
