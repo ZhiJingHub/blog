@@ -23,7 +23,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: 解析并校验友链申请
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const issue = context.payload.issue
@@ -250,7 +250,7 @@ jobs:
 
       - name: 生成友链 JSON
         id: generate
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             // payload 中的 labels 是事件发生时的快照，/accept 路径下 approved 可能刚被添加
@@ -515,7 +515,7 @@ jobs:
     steps:
       - name: 标记为通过
         id: mark
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const issue = context.payload.issue
@@ -573,7 +573,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 拒绝申请
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const issue = context.payload.issue
@@ -648,7 +648,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 删除友链分支
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const branch = context.payload.pull_request.head.ref
