@@ -26,6 +26,7 @@ export default defineContentConfig({
         avatar: z.string().nullable().optional(),
         description: z.string(),
         addedAt: z.string(),
+        pinned: z.boolean().default(false),
       }),
     }),
   },

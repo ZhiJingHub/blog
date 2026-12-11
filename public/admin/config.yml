@@ -112,3 +112,8 @@ collections:
         date_format: YYYY-MM-DD
         time_format: false
         required: true
+      - label: 置顶
+        name: pinned
+        widget: boolean
+        default: false
+        required: false

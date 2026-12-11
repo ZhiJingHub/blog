@@ -7,6 +7,8 @@ const { data: friendData } = await useAsyncData('friends-list', () =>
 
 const friends = computed(() =>
   [...(friendData.value ?? [])].sort((a, b) => {
+    const pinnedDiff = Number(b.pinned === true) - Number(a.pinned === true)
+    if (pinnedDiff !== 0) return pinnedDiff
     return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime()
   }),
 )
@@ -148,7 +150,14 @@ useSeoMeta({
           rel="noopener noreferrer"
           class="block"
         >
-          <UCard class="h-full transition-shadow hover:shadow-sm">
+          <UCard class="relative h-full transition-shadow hover:shadow-sm">
+            <span
+              v-if="friend.pinned"
+              class="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-default bg-elevated px-2 py-0.5 text-[10px] font-medium tracking-wide text-primary"
+            >
+              <UIcon name="mdi:pin-outline" class="size-3" />
+              置顶
+            </span>
             <div class="flex items-start gap-4">
               <UAvatar
                 :src="friend.avatar || undefined"
