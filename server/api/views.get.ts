@@ -1,6 +1,7 @@
 const CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600'
 const MAX_PATHS = 50
-const LOOKBACK_MS = 365 * 24 * 60 * 60 * 1000
+// 累计统计起点（早于建站），语义为建站以来累计，避免滚动窗口导致数字回落
+const STATS_START_AT = Date.UTC(2025, 0, 1)
 
 const ALLOWED_PREFIXES = ['/posts/', '/tags/', '/friends', '/cover', '/']
 
@@ -24,16 +25,16 @@ function normalizePath(input: string): string | null {
   return allowed ? pathname : null
 }
 
-function extractPageviews(payload: unknown): number {
+function extractMetric(payload: unknown, key: 'pageviews' | 'visitors'): number {
   if (!payload || typeof payload !== 'object') return 0
 
   const record = payload as Record<string, unknown>
-  const pageviews = record.pageviews
+  const metric = record[key]
 
-  if (typeof pageviews === 'number' && Number.isFinite(pageviews)) return Math.max(0, Math.round(pageviews))
+  if (typeof metric === 'number' && Number.isFinite(metric)) return Math.max(0, Math.round(metric))
 
-  if (pageviews && typeof pageviews === 'object') {
-    const value = (pageviews as Record<string, unknown>).value
+  if (metric && typeof metric === 'object') {
+    const value = (metric as Record<string, unknown>).value
     if (typeof value === 'number' && Number.isFinite(value)) return Math.max(0, Math.round(value))
   }
 
@@ -64,7 +65,9 @@ export default defineEventHandler(async (event) => {
       .filter((value): value is string => value !== null),
   )].slice(0, MAX_PATHS)
 
-  const data: Record<string, number> = Object.fromEntries(paths.map(path => [path, 0]))
+  const data: Record<string, { pv: number, uv: number }> = Object.fromEntries(
+    paths.map(path => [path, { pv: 0, uv: 0 }]),
+  )
 
   if (paths.length === 0) {
     return { data }
@@ -75,7 +78,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const endAt = Date.now()
-  const startAt = endAt - LOOKBACK_MS
+  const startAt = STATS_START_AT
   const endpoint = `${base}/websites/${encodeURIComponent(websiteId)}/stats`
 
   await Promise.all(paths.map(async (path) => {
@@ -96,7 +99,11 @@ export default defineEventHandler(async (event) => {
 
       if (!response.ok) return
 
-      data[path] = extractPageviews(await response.json())
+      const payload = await response.json()
+      data[path] = {
+        pv: extractMetric(payload, 'pageviews'),
+        uv: extractMetric(payload, 'visitors'),
+      }
     }
     catch {
       // 上游不可用时保持 0，避免阻塞页面渲染。

@@ -88,7 +88,7 @@ useSeoMeta({
                 <span>· 约 {{ stats.minutes }} 分钟</span>
                 <span v-if="post.updated">· 更新于 {{ formatDate(post.updated) }}</span>
                 <span>·</span>
-                <PageViews :count="viewCounts[path]" />
+                <PageViews :count="viewCounts[path]?.pv" :uv="viewCounts[path]?.uv" />
               </div>
 
               <h1 class="text-3xl font-semibold tracking-tight text-balance text-highlighted sm:text-4xl">

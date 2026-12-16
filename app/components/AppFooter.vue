@@ -2,6 +2,8 @@
 import { site } from '~~/shared/utils/site'
 
 const year = new Date().getFullYear()
+const { pv, uv } = useSiteStats()
+const hasStats = computed(() => typeof pv.value === 'number' && typeof uv.value === 'number')
 </script>
 
 <template>
@@ -37,6 +39,10 @@ const year = new Date().getFullYear()
           square
         />
       </div>
+
+      <p v-if="hasStats" class="text-xs text-muted tabular-nums">
+        总访问 {{ pv?.toLocaleString('zh-CN') }} · 总访客 {{ uv?.toLocaleString('zh-CN') }}
+      </p>
 
       <p class="text-xs text-muted">
         © {{ year }} {{ site.author.name }}

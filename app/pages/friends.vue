@@ -70,7 +70,7 @@ useSeoMeta({
         <p class="mt-2 text-sm text-muted">
           这里是我的朋友们，欢迎互相访问交流
           <span class="mx-1.5 text-muted/40">·</span>
-          <PageViews :count="viewCounts['/friends']" />
+          <PageViews :count="viewCounts['/friends']?.pv" />
         </p>
       </header>
 

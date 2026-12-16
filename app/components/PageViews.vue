@@ -1,11 +1,13 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   count?: number | null
+  uv?: number | null
   prefix?: string
   suffix?: string
   loading?: boolean
 }>(), {
   count: undefined,
+  uv: undefined,
   prefix: '',
   suffix: '次浏览',
   loading: false,
@@ -14,7 +16,10 @@ const props = withDefaults(defineProps<{
 const display = computed(() => {
   if (typeof props.count !== 'number') return null
 
-  return `${props.prefix}${props.count.toLocaleString('zh-CN')}${props.suffix}`
+  const pageviews = `${props.prefix}${props.count.toLocaleString('zh-CN')}${props.suffix}`
+  if (typeof props.uv !== 'number' || props.uv <= 0) return pageviews
+
+  return `${pageviews} · ${props.uv.toLocaleString('zh-CN')}位访客`
 })
 </script>
 

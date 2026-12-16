@@ -1,10 +1,10 @@
-import type { ViewsResponse } from '~~/shared/types/views'
+import type { ViewCounts, ViewsResponse } from '~~/shared/types/views'
 
 /**
- * 批量读取 Umami 阅读量（/api/views 边缘缓存代理）。
+ * 批量读取 Umami 阅读量（PV / UV，/api/views 边缘缓存代理）。
  */
 export function usePageViews(paths: MaybeRefOrGetter<string[]>) {
-  const counts = ref<Record<string, number>>({})
+  const counts = ref<Record<string, ViewCounts>>({})
   const loading = ref(true)
 
   async function load() {

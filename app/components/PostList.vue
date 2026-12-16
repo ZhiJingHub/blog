@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import type { PostListItem } from '~~/shared/types/post'
+import type { ViewCounts } from '~~/shared/types/views'
 
 const props = withDefaults(defineProps<{
   posts: PostListItem[]
-  views?: Record<string, number>
+  views?: Record<string, ViewCounts>
 }>(), {
   views: () => ({}),
 })
@@ -55,9 +56,9 @@ const DEFAULT_COVER = '/default-cover.svg'
             <div class="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-muted">
               <time :datetime="post.date">{{ formatDate(post.date) }}</time>
               <span v-if="post.readingMinutes">· 约 {{ post.readingMinutes }} 分钟</span>
-              <template v-if="typeof props.views[post.path] === 'number'">
+              <template v-if="typeof props.views[post.path]?.pv === 'number'">
                 <span>·</span>
-                <PageViews :count="props.views[post.path]" />
+                <PageViews :count="props.views[post.path]?.pv" />
               </template>
             </div>
           </div>
