@@ -150,7 +150,10 @@ useSeoMeta({
           rel="noopener noreferrer"
           class="block"
         >
-          <UCard class="relative h-full transition-shadow hover:shadow-sm">
+          <UCard
+            class="relative h-full transition-shadow hover:shadow-sm"
+            :class="friend.pinned ? 'ring-primary/40' : ''"
+          >
             <span
               v-if="friend.pinned"
               class="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full border border-default bg-elevated px-2 py-0.5 text-[10px] font-medium tracking-wide text-primary"
@@ -167,7 +170,7 @@ useSeoMeta({
                 class="shrink-0"
               />
 
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 flex-1" :class="friend.pinned ? 'pr-14' : ''">
                 <p class="truncate font-semibold text-highlighted">
                   {{ friend.name }}
                 </p>
