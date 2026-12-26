@@ -78,6 +78,9 @@ importers:
       vue-tsc:
         specifier: ^3.4.3
         version: 3.4.3(typescript@6.0.3)
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
 
 packages:
 
@@ -8765,6 +8768,7 @@ snapshots:
       ufo: 1.6.4
     optionalDependencies:
       valibot: 1.6.0(typescript@6.0.3)
+      zod: 3.25.76
     transitivePeerDependencies:
       - '@nuxt/schema'
       - confbox
@@ -8878,6 +8882,7 @@ snapshots:
       ultrahtml: 1.7.0
     optionalDependencies:
       valibot: 1.6.0(typescript@6.0.3)
+      zod: 3.25.76
     transitivePeerDependencies:
       - '@nuxt/schema'
       - '@oxc-project/types'
@@ -13092,6 +13097,7 @@ snapshots:
       tailwindcss: 4.3.5
       unifont: 1.0.3
       valibot: 1.6.0(typescript@6.0.3)
+      zod: 3.25.76
     transitivePeerDependencies:
       - '@farmfe/core'
       - '@nuxt/schema'
