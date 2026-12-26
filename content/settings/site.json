@@ -5,20 +5,14 @@
   "description": "这里没有固定内容与题材，随心记录生活日常、所思所想、各类见闻杂谈，分享平淡日子里的点滴思绪",
   "bio": "Go with the flow.",
   "authorName": "致靖",
-  "avatar": "/avatar.webp",
-  "ogImage": "/og-image.webp",
+  "avatar": "/images/favicon.jpg",
+  "ogImage": "/images/favicon.jpg",
   "links": [
     {
       "name": "GitHub",
       "icon": "simple-icons:github",
       "url": "https://github.com/ZhiJingHub",
       "color": "#6e5494"
-    },
-    {
-      "name": "Telegram",
-      "icon": "simple-icons:telegram",
-      "url": "https://t.me/ZhiJing_PM_Bot",
-      "color": "#0088cc"
     },
     {
       "name": "邮箱",
