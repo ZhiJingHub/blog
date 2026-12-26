@@ -2,13 +2,16 @@
 title: fnm 与 pnpm 安装教程（Windows 11 + PowerShell）
 date: 2026-12-26
 description: 在 Windows 11 上搭建 Node 开发环境：fnm 管理 Node 版本，pnpm 作为包管理器，安装目录统一放 D:\Dev。包含国内镜像配置、执行策略、PowerShell 5.1 与 7 的 profile 适配，文中命令均已验证。
+image: ''
 pinned: false
 draft: false
+updated: 2026-12-26
 tags:
   - Node.js
   - pnpm
   - fnm
   - PowerShell
+author: ''
 ---
 
 在 Windows 11 上搭建 Node 开发环境，本文采用：fnm 管理 Node 版本，pnpm 作为包管理器，安装目录统一放在 `D:\Dev`，全程以普通用户身份操作，无需管理员权限。文中命令均已在 Windows 11 上验证。
