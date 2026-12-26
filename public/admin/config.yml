@@ -117,3 +117,76 @@ collections:
         widget: boolean
         default: false
         required: false
+
+  - name: settings
+    label: 站点设置
+    editor:
+      preview: false
+    files:
+      - name: site
+        label: 站点信息
+        file: content/settings/site.json
+        fields:
+          - label: 站点名称
+            name: name
+            widget: string
+            required: true
+            hint: 用于友链页等处的站点名称展示
+          - label: 站点标题
+            name: title
+            widget: string
+            required: true
+            hint: 浏览器标题、导航栏、SEO 标题与 RSS 标题
+          - label: 站点副标题
+            name: subtitle
+            widget: string
+            required: false
+          - label: 站点描述
+            name: description
+            widget: text
+            required: true
+            hint: 首页与默认 SEO 描述
+          - label: 个人简介
+            name: bio
+            widget: text
+            required: true
+            hint: 首页与友链页展示的简介
+          - label: 作者名称
+            name: authorName
+            widget: string
+            required: true
+          - label: 头像
+            name: avatar
+            widget: image
+            required: true
+            hint: 首页、顶部导航与友链页使用的头像
+          - label: 默认分享图
+            name: ogImage
+            widget: image
+            required: true
+            hint: 文章未设置封面时的默认分享图
+          - label: 社交链接
+            name: links
+            widget: list
+            required: false
+            summary: '{{fields.name}}'
+            fields:
+              - label: 名称
+                name: name
+                widget: string
+                required: true
+              - label: 图标
+                name: icon
+                widget: string
+                required: true
+                hint: 'Iconify 图标名，如 simple-icons:github、mdi:email-outline'
+              - label: 链接
+                name: url
+                widget: string
+                required: true
+                hint: '支持 https:// 链接、mailto: 邮箱等'
+              - label: 图标颜色
+                name: color
+                widget: string
+                required: false
+                hint: '可选十六进制颜色，如 #6e5494；留空使用默认样式'
