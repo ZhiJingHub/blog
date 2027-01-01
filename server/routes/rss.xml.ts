@@ -15,6 +15,11 @@ function absoluteUrl(value: string): string {
   return `${site.url}${value.startsWith('/') ? '' : '/'}${value}`
 }
 
+function pageUrl(path: string): string {
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${site.url}${normalized.endsWith('/') ? normalized : `${normalized}/`}`
+}
+
 function toRfc822(value: string | Date): string {
   const date = value instanceof Date ? value : new Date(value)
   return Number.isNaN(date.getTime()) ? new Date().toUTCString() : date.toUTCString()
@@ -27,7 +32,7 @@ export default defineEventHandler(async (event) => {
     .all()
 
   const items = posts.map((post) => {
-    const link = `${site.url}${post.path}`
+    const link = pageUrl(post.path)
 
     return [
       '    <item>',
@@ -50,7 +55,7 @@ export default defineEventHandler(async (event) => {
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
     '  <channel>',
     `    <title>${escapeXml(site.title)}</title>`,
-    `    <link>${escapeXml(site.url)}</link>`,
+    `    <link>${escapeXml(pageUrl('/'))}</link>`,
     `    <description>${escapeXml(site.description)}</description>`,
     `    <language>${escapeXml(site.lang)}</language>`,
     `    <lastBuildDate>${toRfc822(latest || new Date())}</lastBuildDate>`,

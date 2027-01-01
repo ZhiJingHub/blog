@@ -39,9 +39,9 @@ export const site = {
   bio: settings.bio,
   links: settings.links satisfies SiteLink[],
   nav: [
-    { label: '博客', icon: 'mdi:post-outline', to: '/posts' },
-    { label: '封面制作', icon: 'mdi:image-edit', to: '/cover' },
-    { label: '友链', icon: 'mdi:link-variant', to: '/friends' },
+    { label: '博客', icon: 'mdi:post-outline', to: '/posts/' },
+    { label: '封面制作', icon: 'mdi:image-edit', to: '/cover/' },
+    { label: '友链', icon: 'mdi:link-variant', to: '/friends/' },
     {
       label: '统计',
       icon: 'mdi:chart-line',
@@ -55,6 +55,7 @@ export const site = {
     description: settings.description,
     defaultLocale: 'zh-CN',
     indexable: true,
+    trailingSlash: true,
   },
 }
 

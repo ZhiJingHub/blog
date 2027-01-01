@@ -2,6 +2,7 @@
 import type { ContentNavigationItem } from '@nuxt/content'
 import { calculateReadingStats } from '~~/shared/utils/reading-time'
 import { site } from '~~/shared/utils/site'
+import { withPageTrailingSlash } from '~~/shared/utils/url'
 
 const route = useRoute()
 const path = computed(() => (route.path.replace(/\/+$/, '') || '/'))
@@ -22,6 +23,13 @@ const { data: surround } = await useAsyncData(
   () => queryCollectionItemSurroundings('posts', path.value),
   { default: (): ContentNavigationItem[] => [] },
 )
+
+const surroundLinks = computed(() => (surround.value ?? [])
+  .filter((item): item is ContentNavigationItem => Boolean(item))
+  .map(item => ({
+    ...item,
+    path: withPageTrailingSlash(item.path),
+  })))
 
 const stats = computed(() => calculateReadingStats(post.value?.body))
 const tocLinks = computed(() => post.value?.body?.toc?.links ?? [])
@@ -67,7 +75,7 @@ useSeoMeta({
       <UPageBody>
         <article class="mx-auto max-w-3xl">
           <UButton
-            to="/posts"
+            to="/posts/"
             variant="ghost"
             size="sm"
             icon="mdi:arrow-left"
@@ -103,7 +111,7 @@ useSeoMeta({
                 <NuxtLink
                   v-for="tag in tags"
                   :key="tag"
-                  :to="`/tags/${encodeURIComponent(tag)}`"
+                  :to="withPageTrailingSlash(`/tags/${encodeURIComponent(tag)}`)"
                   class="rounded-full border border-default px-2.5 py-1 transition-colors hover:bg-elevated/50 hover:text-highlighted"
                 >
                   #{{ tag }}
@@ -135,8 +143,8 @@ useSeoMeta({
           </ClientOnly>
 
           <UContentSurround
-            v-if="surround?.length"
-            :surround="surround"
+            v-if="surroundLinks.length"
+            :surround="surroundLinks"
             class="mt-14"
           />
 
@@ -145,7 +153,7 @@ useSeoMeta({
               最后更新于 {{ formatDate(post.updated || post.date) }} · 全文 {{ stats.words.toLocaleString('zh-CN') }} 字
             </p>
             <UButton
-              to="/posts"
+              to="/posts/"
               variant="ghost"
               size="sm"
               icon="mdi:arrow-left"

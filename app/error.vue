@@ -35,7 +35,7 @@ function goHome() {
 }
 
 function goPosts() {
-  clearError({ redirect: '/posts' })
+  clearError({ redirect: '/posts/' })
 }
 </script>
 

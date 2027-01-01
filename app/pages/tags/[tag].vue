@@ -53,7 +53,7 @@ useSeoMeta({
   <UContainer class="py-12 sm:py-16">
     <div class="mx-auto max-w-5xl">
       <UButton
-        to="/posts"
+        to="/posts/"
         variant="ghost"
         size="sm"
         icon="mdi:arrow-left"
@@ -81,7 +81,7 @@ useSeoMeta({
         icon="mdi:file-question-outline"
         title="暂无文章"
         :description="`标签「${tag}」下还没有文章`"
-        :actions="[{ label: '返回文章列表', to: '/posts', color: 'primary' }]"
+        :actions="[{ label: '返回文章列表', to: '/posts/', color: 'primary' }]"
         class="py-16"
       />
     </div>

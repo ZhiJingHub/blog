@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { withPageTrailingSlash } from '~~/shared/utils/url'
+
 const props = defineProps<{
   href?: string
   target?: string
@@ -7,6 +9,24 @@ const props = defineProps<{
 }>()
 
 const isExternal = computed(() => /^https?:\/\//i.test(props.href ?? ''))
+
+const resolvedHref = computed(() => {
+  const href = props.href
+  if (!href || !href.startsWith('/')) return href
+
+  const pathname = href.split(/[?#]/)[0] ?? ''
+  if (
+    pathname === '/posts'
+    || pathname === '/friends'
+    || pathname === '/cover'
+    || pathname.startsWith('/posts/')
+    || pathname.startsWith('/tags/')
+  ) {
+    return withPageTrailingSlash(href)
+  }
+
+  return href
+})
 
 const externalRel = computed(() => {
   const tokens = new Set(['noopener', 'noreferrer'])
@@ -31,7 +51,7 @@ const externalRel = computed(() => {
   </a>
   <NuxtLink
     v-else
-    :to="props.href"
+    :to="resolvedHref"
     :target="props.target"
     class="font-medium text-primary underline underline-offset-4 transition-colors hover:text-primary/80"
   >

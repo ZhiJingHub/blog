@@ -70,6 +70,11 @@ export default defineNuxtConfig({
 
   site: site.seo,
 
+  seo: {
+    // 标签名可能含大写字母或点号（如 PowerShell、Node.js），canonical 保持与路由大小写一致
+    canonicalLowercase: false,
+  },
+
   sitemap: {
     autoLastmod: true,
     discoverImages: false,

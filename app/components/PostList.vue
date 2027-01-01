@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PostListItem } from '~~/shared/types/post'
 import type { ViewCounts } from '~~/shared/types/views'
+import { withPageTrailingSlash } from '~~/shared/utils/url'
 
 const props = withDefaults(defineProps<{
   posts: PostListItem[]
@@ -17,7 +18,7 @@ const DEFAULT_COVER = '/default-cover.svg'
     <NuxtLink
       v-for="post in props.posts"
       :key="post.path"
-      :to="post.path"
+      :to="withPageTrailingSlash(post.path)"
       class="group block h-full"
     >
       <UCard
